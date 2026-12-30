@@ -54,8 +54,8 @@ DynTarNL maakt automatisch twee periodes aan:
 1. **Vanaf 1 januari van dit jaar**: je huidige instellingen, saldering aan. Bij een
    leverancier met een eigen API (Essent, Energiedirect, Frank, easyEnergy) komen opslag en
    belasting voor gepubliceerde uren gewoon van de leverancier.
-2. **Vanaf 1-1-2027, voorlopig**: saldering uit, energiebelasting uit het (gecorrigeerde)
-   Belastingplan 2027 (stroom € 0,08802 excl. = € 0,1065 incl. btw; gas € 0,61628 excl. =
+2. **Vanaf 1-1-2027, voorlopig**: saldering uit, definitieve energiebelasting 2027
+   ([Staatscourant](https://zoek.officielebekendmakingen.nl/stcrt-2026-41510.html); stroom € 0,08802 excl. = € 0,1065 incl. btw; gas € 0,61628 excl. =
    € 0,7457 incl.). Opslag teruglevering en terugleverkosten blijven **leeg**: die kent
    DynTarNL niet.
 
@@ -69,9 +69,9 @@ Tot en met 2026 verandert er niets aan je prijzen.
 - Een oude teruglever-entiteit (`export_*`) wordt nog in een automatisering of script
   gebruikt; die worden in 2.0 vervangen door de verkoop-entiteiten.
 
-### Na het definitieve Belastingplan (december 2026) en de 2027-voorwaarden van je leverancier
+### Zodra je de 2027-voorwaarden van je leverancier hebt
 
-- [ ] Energiebelasting stroom en gas 2027 controleren.
+- [ ] Energiebelasting 2027 controleren: stroom 0,08802 en gas 0,61628 (excl. btw).
 - [ ] Opslag inkoop 2027 (bij Custom verplicht; bij een API-leverancier alleen voor voorspelde uren).
 - [ ] Opslag/korting teruglevering en terugleverkosten per kWh invullen.
 - [ ] "Voorlopig" uitzetten.

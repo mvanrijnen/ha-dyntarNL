@@ -80,7 +80,7 @@ RATE_DOUBLE = "double"          # normaal/dal
 RATE_INPUT_ALL_IN = "all_in"    # tarief incl. energiebelasting en btw
 RATE_INPUT_BARE = "bare"        # kaal leveringstarief excl. btw
 
-# Voorlopige waarden 2027 (gecorrigeerd Belastingplan 2027; definitief pas in december 2026).
+# Energiebelasting 2027, eerste schijf, excl. btw: definitief (Staatscourant 2026, 41510).
 PROVISIONAL_2027_START = "2027-01-01"
 PROVISIONAL_TAX_ELEC_2027 = 0.08802   # = € 0,1065 incl. btw
 PROVISIONAL_TAX_GAS_2027 = 0.61628    # = € 0,7457 incl. btw

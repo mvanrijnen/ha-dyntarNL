@@ -236,9 +236,9 @@
           "contract": "Dynamisch volgt de beursprijs per tijdslot; vast/variabel gebruikt je contracttarieven.",
           "netting": "Aan t/m 31-12-2026: teruglevering is precies de inkoopprijs van hetzelfde tijdslot waard. Uit vanaf 2027.",
           "vat": "Percentage, normaal 21.",
-          "tax_elec_ex": "€/kWh, eerste schijf. 2027 (voorlopig): 0,08802.",
-          "tax_gas_ex": "€/m³. 2027 (voorlopig): 0,61628.",
-          "provisional": "Markeer waarden die nog niet definitief zijn (bijv. Belastingplan). Je krijgt 14 dagen voor de ingangsdatum een repair-melding.",
+          "tax_elec_ex": "€/kWh, eerste schijf. 2027: 0,08802.",
+          "tax_gas_ex": "€/m³. 2027: 0,61628.",
+          "provisional": "Markeer waarden die nog niet definitief zijn (bijv. terugleverkosten van je leverancier). Je krijgt 14 dagen voor de ingangsdatum een repair-melding.",
           "note": "Vrije tekst, bijv. waar de waarden vandaan komen."
         }
       },

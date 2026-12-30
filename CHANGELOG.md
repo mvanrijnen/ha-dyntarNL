@@ -3,6 +3,31 @@
 Alle noemenswaardige wijzigingen. Versies volgen [semver](https://semver.org/lang/nl/);
 oudere versies staan op de [releases-pagina](https://github.com/mvanrijnen/ha-dyntarNL/releases).
 
+## 1.3.1
+
+**Let op: vanaf 1 januari 2027 geven de oude `export_*`-entiteiten en het attribuut
+`forecast_export` een verkeerde terugleverprijs.** Ze rekenen met de beurs incl. btw min de
+inkoopopslag. Zonder salderen krijg je de kale beursprijs zonder btw, min wat je leverancier voor
+teruglevering rekent.
+
+Wat moet je doen?
+
+1. Vul onder *Configureren → Tariefperiodes* de periode **2027-01-01** in: opslag/korting op
+   teruglevering en terugleverkosten per kWh (`0` als je die niet hebt), en zet *Voorlopig* uit.
+   Leeg betekent: geen verkoopprijs vanaf 1 januari.
+2. Vervang `export_*` door `sell_*`, op of na 1 januari 2027. Denk aan het Energie-dashboard,
+   automatiseringen en grafieken. Zie de lijst in
+   [issue #5](https://github.com/mvanrijnen/ha-dyntarNL/issues/5).
+
+Gewijzigd in deze versie:
+
+- De energiebelasting 2027 is definitief (stroom € 0,08802 per kWh, gas € 0,61628 per m³, excl.
+  btw). De bedragen zijn gelijk gebleven; de teksten noemen ze niet langer voorlopig. Een
+  bestaande periode houdt haar eigen notitie.
+- Voorbeelden in de documentatie gebruiken de verkoopprijs; uitleg over btw bij terugleverkosten.
+
+Berekeningen en entiteiten zijn niet veranderd.
+
 ## 1.3.0
 
 Voorbereid op het einde van salderen (1 januari 2027). Er breekt niets: alle bestaande

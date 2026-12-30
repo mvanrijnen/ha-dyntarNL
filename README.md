@@ -780,9 +780,9 @@ Of handmatig: kopieer `custom_components/dyntarnl/` naar je Home Assistant
 *Configureren → Tariefperiodes*: per ingangsdatum contracttype (dynamisch, vast, variabel),
 saldering, energiebelasting, btw, en per periode een sectie **Inkoop** en **Verkoop**. Bij het
 bijwerken naar 1.3 maakt DynTarNL je huidige periode aan plus een **voorlopige periode vanaf
-1-1-2027** (saldering uit, energiebelasting 2027 uit het Belastingplan). Vul daar de opslag of
+1-1-2027** (saldering uit, definitieve energiebelasting 2027). Vul daar de opslag of
 korting op teruglevering en de terugleverkosten van je leverancier in (`0` als je die niet hebt;
-leeg = geen verkoopprijs) en zet "voorlopig" uit zodra alles definitief is; tot
+leeg = geen verkoopprijs) en zet "voorlopig" uit zodra alles is ingevuld; tot
 die tijd krijg je 14 dagen vooraf een melding onder *Reparaties*. Zie
 [docs/tarieven.md](docs/tarieven.md).
 

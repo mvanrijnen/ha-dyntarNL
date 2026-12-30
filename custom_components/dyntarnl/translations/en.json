@@ -236,9 +236,9 @@
           "contract": "Dynamic follows the market price per time slot; fixed/variable uses your contract rates.",
           "netting": "On until 31-12-2026: feed-in is worth exactly the purchase price of the same time slot. Off from 2027.",
           "vat": "Percentage, normally 21.",
-          "tax_elec_ex": "€/kWh, first bracket. 2027 (provisional): 0.08802.",
-          "tax_gas_ex": "€/m³. 2027 (provisional): 0.61628.",
-          "provisional": "Mark values that are not final yet (e.g. Belastingplan). You get a repair notice 14 days before the start.",
+          "tax_elec_ex": "€/kWh, first bracket. 2027: 0.08802.",
+          "tax_gas_ex": "€/m³. 2027: 0.61628.",
+          "provisional": "Mark values that are not final yet (e.g. your supplier's feed-in costs). You get a repair notice 14 days before the start.",
           "note": "Free text, e.g. where the values come from."
         }
       },

@@ -479,7 +479,7 @@ def initial_periods(data: dict[str, Any], custom: bool, today: date) -> list[dic
     """De huidige periode uit de bestaande instellingen, plus een voorlopige 2027-periode.
 
     Niets verzonnen: opslag en terugleverkosten voor 2027 blijven leeg (repair), alleen de
-    bekende (voorlopige) belasting wordt ingevuld.
+    bekende energiebelasting wordt ingevuld.
     """
     switch = _to_date(PROVISIONAL_2027_START)
     vat = float(data.get(CONF_VAT, DEFAULT_VAT))
@@ -490,7 +490,7 @@ def initial_periods(data: dict[str, Any], custom: bool, today: date) -> list[dic
         tax_elec_ex=PROVISIONAL_TAX_ELEC_2027,
         tax_gas_ex=PROVISIONAL_TAX_GAS_2027,
         provisional=True,
-        note="Belastingplan 2027 nog niet definitief; vul opslag en terugleverkosten in.",
+        note="Energiebelasting 2027 is definitief; vul opslag/korting teruglevering en terugleverkosten in en zet Voorlopig uit.",
     )
     if today >= switch:
         return [replace(provisional, start=date(today.year, 1, 1)).to_dict()]
