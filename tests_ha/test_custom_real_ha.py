@@ -325,14 +325,22 @@ async def test_reconfigure_during_slow_setup_is_applied(hass, aioclient_mock, fr
     assert entry.runtime_data.supplier.key == "easyenergy"
 
 
+@pytest.mark.parametrize("netting", [True, False])
 @pytest.mark.parametrize("doc", ["README.md", "docs/voorspellingen.md"])
-async def test_markdown_table_card_from_docs_renders(hass, prices, doc):
-    """De Markdown-kaart uit de docs moet in een echte HA renderen, met kolom Terug."""
+async def test_markdown_table_card_from_docs_renders(hass, prices, doc, netting):
+    """De Markdown-kaart uit de docs moet in een echte HA renderen, met kolom Terug uit de
+    verkooptabel: met saldering de all-in prijs, zonder saldering beurs − terugleverkosten."""
     import re
 
     from homeassistant.helpers.template import Template
 
-    await _add_custom(hass)
+    entry = await _add_custom(hass)
+    if not netting:
+        period = {**entry.options["tariff_periods"][0], "netting": False,
+                  "export_markup_ex": 0.0, "export_costs_ex": 0.02165}
+        hass.config_entries.async_update_entry(entry, options={**entry.options, "tariff_periods": [period]})
+        await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
     text = (REPO / doc).read_text(encoding="utf-8")
     block = re.search(r"```yaml\ntype: markdown\n.*?content: \|\n(.*?)```", text, re.S).group(1)
     content = "\n".join(line[2:] if line.startswith("  ") else line for line in block.splitlines())
@@ -340,6 +348,40 @@ async def test_markdown_table_card_from_docs_renders(hass, prices, doc):
     assert "| Tijd | All-in | Beurs | Terug | Bron |" in out
     rows = [r for r in out.splitlines() if r.startswith("| ") and "gepubliceerd |" in r and ":" in r.split("|")[1]]
     assert rows, out[:500]
-    # Kolom Terug = beurs − opslag incl. btw (0,02 × 1,21 ≈ 0,024).
-    beurs, terug = (float(c.strip().replace(",", ".")) for c in rows[0].split("|")[3:5])
-    assert terug == pytest.approx(beurs - 0.0242, abs=0.0015)
+    for row in rows:
+        allin, beurs, terug = (
+            float(re.search(r"-?\d+,\d+", c).group().replace(",", ".")) for c in row.split("|")[2:5]
+        )
+        assert terug == pytest.approx(allin if netting else beurs / 1.21 - 0.02165, abs=0.0015)
+
+
+@pytest.mark.parametrize("doc", ["README.md", "docs/voorspellingen.md"])
+async def test_markdown_table_card_averages_quarters_and_shows_gaps(hass, doc):
+    """Met voorspellingen is de verkooptabel per kwartier: de kaart toont het uurgemiddelde,
+    ook voor voorspelde uren, en een streepje als de verkoopprijs onbekend is."""
+    import re
+
+    from homeassistant.helpers.template import Template
+    from homeassistant.util import dt as dt_util
+
+    start = dt_util.utcnow().replace(minute=0, second=0, microsecond=0)
+    t0 = int(start.timestamp())
+    iso = [dt_util.utc_from_timestamp(t0 + i * 3600).isoformat() for i in range(2)]
+    ms = [(t0 + i * 3600) * 1000 for i in range(1, 3)]
+    hass.states.async_set("sensor.dyntarnl_e_all_in_now", "0.3", {"today": [{"start": iso[0], "end": iso[1], "price": 0.3}]})
+    hass.states.async_set("sensor.dyntarnl_e_market_now", "0.1", {"today": [{"price": 0.1}]})
+    hass.states.async_set(
+        "sensor.dyntarnl_e_all_in_forecast_avg", "0.3",
+        {"forecast": [[m, 0.31] for m in ms], "forecast_market": [[m, 0.11] for m in ms]},
+    )
+    prices = [0.01, 0.02, 0.03, 0.04, -0.01, -0.02, -0.03, -0.04, None, None, None, None]
+    hass.states.async_set(
+        "sensor.dyntarnl_e_sell_table", "0.01",
+        {"start": t0, "resolution_min": 15, "fields": ["price"], "rows": [[p] for p in prices]},
+    )
+    text = (REPO / doc).read_text(encoding="utf-8")
+    block = re.search(r"```yaml\ntype: markdown\n.*?content: \|\n(.*?)```", text, re.S).group(1)
+    content = "\n".join(line[2:] if line.startswith("  ") else line for line in block.splitlines())
+    out = Template(content, hass).async_render(parse_result=False)
+    hours = [r.split("|")[4].strip() for r in out.splitlines() if r.startswith("| ") and ":" in r.split("|")[1]]
+    assert hours == ["0,025", "-0,025", "–"], out

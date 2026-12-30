@@ -192,7 +192,7 @@ de bijbehorende entiteiten en het device zelf op.
 | Entiteit | State | Belangrijkste attributen |
 | --- | --- | --- |
 | `sensor.dyntarnl_e_cheapest_block_start` | Start van het goedkoopste aaneengesloten blok van N uur in de komende 48 uur, inclusief voorspellingen. Begint altijd op een heel uur; dat mag het lopende uur zijn (dan blijft de start staan zolang het blok loopt) | `end`, `hours`, `avg_price_allin`, `avg_price_raw`, `source`, `providers`, `expected_error_allin` |
-| `sensor.dyntarnl_e_all_in_forecast_avg` | Gemiddelde all-in prijs komende 24 uur | `source`, `coverage_hours`, `forecast_until`, `prices` (alles per kwartier) en de grafiekreeksen `forecast` (all-in), `forecast_market` (beurs incl. btw), `forecast_export` (teruglevering: beurs − opslag incl. btw) en `error_band` (alleen voorspeld, per uur, [epoch-ms, prijs] resp. [epoch-ms, laag, hoog]) |
+| `sensor.dyntarnl_e_all_in_forecast_avg` | Gemiddelde all-in prijs komende 24 uur | `source`, `coverage_hours`, `forecast_until`, `prices` (alles per kwartier) en de grafiekreeksen `forecast` (all-in), `forecast_market` (beurs incl. btw), `forecast_export` (oude terugleverprijs: beurs − opslag incl. btw; klopt niet meer vanaf 2027, gebruik `sensor.dyntarnl_e_sell_table`) en `error_band` (alleen voorspeld, per uur, [epoch-ms, prijs] resp. [epoch-ms, laag, hoog]) |
 | `sensor.dyntarnl_e_tomorrow_avg_forecast` | Gemiddelde all-in van morgen: gepubliceerd als dat er is, anders voorspeld. Alleen als de hele dag bekend is (bij een korte horizon dus soms leeg) | `date`, `source`, `coverage_hours`, `expected_error_allin` |
 
 `source` is `published`, `forecast` of `mixed` (een deel gepubliceerd, een deel voorspeld).
@@ -341,7 +341,7 @@ series) en pas twee dingen aan:
       in_header: false
     data_generator: |
       return entity.attributes.forecast_market || [];
-  - entity: sensor.dyntarnl_e_all_in_forecast_avg
+  - entity: sensor.dyntarnl_e_sell_table
     name: teruglevering (voorspeld)
     type: line
     curve: stepline
@@ -354,7 +354,17 @@ series) en pas twee dingen aan:
     show:
       in_header: false
     data_generator: |
-      return entity.attributes.forecast_export || [];
+      // Verkooptabel, gemiddeld per uur; alleen voorspelde uren.
+      const a = entity.attributes;
+      if (!a.rows) return [];
+      const p = a.fields.indexOf("price"), s = a.fields.indexOf("src");
+      const n = 60 / a.resolution_min, uit = [];
+      for (let i = 0; i + n <= a.rows.length; i += n) {
+        const uur = a.rows.slice(i, i + n);
+        if (uur.some(r => r[p] === null) || !uur.every(r => (r[s] || "").startsWith("f:"))) continue;
+        uit.push([(a.start + i * a.resolution_min * 60) * 1000, uur.reduce((t, r) => t + r[p], 0) / n]);
+      }
+      return uit;
 ```
 
 **Kolombreedte.** ApexCharts maakt kolommen zo breed als het kleinste tijdsverschil tussen
@@ -425,7 +435,8 @@ voorspelde uren in twee tabellen:
   ook de marge (± verwachte fout), zodra die bekend is.
 
 🟢 is onder € 0,25, 🟡 tot € 0,40 en 🔴 daarboven: dezelfde drempels als de grafiek. *Terug* is
-de terugleverprijs (beurs − opslag); negatief betekent dat terugleveren geld kost. Pas
+de verkoopprijs uit `sensor.dyntarnl_e_sell_table` (t/m 2026 gelijk aan all-in door saldering);
+negatief betekent dat terugleveren geld kost. Pas
 `uren` bovenaan aan voor een kortere of langere uurtabel.
 
 ![Tabel per dag: gemiddelde, minimum, maximum en bron per dag](forecast-table-day.png)
@@ -454,14 +465,16 @@ content: |
   {%- set nu = now().timestamp() -%}
   {%- set a_now = 'sensor.dyntarnl_e_all_in_now' -%}
   {%- set m_now = 'sensor.dyntarnl_e_market_now' -%}
-  {%- set x_now = 'sensor.dyntarnl_e_export_price_now' -%}
+  {%- set v_ent = 'sensor.dyntarnl_e_sell_table' -%}
   {%- set fc_ent = 'sensor.dyntarnl_e_all_in_forecast_avg' -%}
   {%- set allin = (state_attr(a_now, 'today') or []) + (state_attr(a_now, 'tomorrow') or []) -%}
   {%- set beurs = (state_attr(m_now, 'today') or []) + (state_attr(m_now, 'tomorrow') or []) -%}
-  {%- set terug = (state_attr(x_now, 'today') or []) + (state_attr(x_now, 'tomorrow') or []) -%}
+  {%- set terug = state_attr(v_ent, 'rows') or [] -%}
+  {%- set t0 = state_attr(v_ent, 'start') or 0 -%}
+  {%- set stap = (state_attr(v_ent, 'resolution_min') or 60) * 60 -%}
   {%- set fc = state_attr(fc_ent, 'forecast') or [] -%}
   {%- set fm = state_attr(fc_ent, 'forecast_market') or [] -%}
-  {%- set fx = state_attr(fc_ent, 'forecast_export') or [] -%}
+  {%- set fduur = (fc[1][0] - fc[0][0]) / 1000 if fc | length > 1 else 3600 -%}
   {%- set eb = state_attr(fc_ent, 'error_band') or [] -%}
   {%- set ns = namespace(rows=[], marge={}) -%}
   {%- for e in eb -%}
@@ -470,13 +483,19 @@ content: |
   {%- for p in allin -%}
     {%- set t = as_timestamp(p.start) -%}
     {%- set b = beurs[loop.index0].price if beurs | length > loop.index0 else none -%}
-    {%- set x = terug[loop.index0].price if terug | length > loop.index0 else none -%}
+    {%- set i = ((t - t0) / stap) | int -%}
+    {%- set n = [((as_timestamp(p.end) - t) / stap) | round | int, 1] | max -%}
+    {%- set xs = terug[i:i + n] | map(attribute=0) | reject('none') | list if i >= 0 else [] -%}
+    {%- set x = xs | average if xs | length == n else none -%}
     {%- set ns.rows = ns.rows + [{'t': t, 'd': t | timestamp_custom('%Y-%m-%d'), 'a': p.price, 'b': b, 'x': x, 'f': false, 'm': none}] -%}
   {%- endfor -%}
   {%- for p in fc -%}
     {%- set t = p[0] / 1000 -%}
     {%- set b = fm[loop.index0][1] if fm | length > loop.index0 else none -%}
-    {%- set x = fx[loop.index0][1] if fx | length > loop.index0 else none -%}
+    {%- set i = ((t - t0) / stap) | int -%}
+    {%- set n = [(fduur / stap) | round | int, 1] | max -%}
+    {%- set xs = terug[i:i + n] | map(attribute=0) | reject('none') | list if i >= 0 else [] -%}
+    {%- set x = xs | average if xs | length == n else none -%}
     {%- set ns.rows = ns.rows + [{'t': t, 'd': t | timestamp_custom('%Y-%m-%d'), 'a': p[1], 'b': b, 'x': x, 'f': true, 'm': ns.marge.get(p[0] | string)}] -%}
   {%- endfor -%}
   {%- macro eur(x) -%}{{ '%.3f' | format(x) | replace('.', ',') }}{%- endmacro -%}
@@ -524,8 +543,8 @@ content: |
   ensemble middelt verschillen tussen modellen uit, niet de onzekerheid van het weer. De
   gemeten fout per aantal bronnen (`ensemble_mae`, attribuut `by_sources`) laat zien hoeveel
   combineren in de praktijk oplevert.
-- **Energiebelasting rond de jaarwisseling.** Een voorspelling over 1 januari heen rekent nog
-  met de energiebelasting van het oude jaar.
+- **Tarieven rond de jaarwisseling.** Een voorspelling over 1 januari heen rekent met de
+  [tariefperiode](tarieven.md) van elk uur (vanaf 1.3). Vul de nieuwe periode dus op tijd in.
 - **Plannen, niet afrekenen.** Een voorspelling blijft een schatting. Gebruik hem om vooruit te
   plannen; de gepubliceerde prijs is wat je betaalt.
 - **Ongedocumenteerde API.** Energy Price Forecast EU publiceert geen API-specificatie.
@@ -549,8 +568,9 @@ de reden in `last_error`. Kijk ook in *Instellingen → Systeem → Logboeken* n
 `dyntarnl`.
 
 **Niets in de grafiek?**
-Controleer of de attributen `forecast`, `forecast_market` en `forecast_export` van
-`sensor.dyntarnl_e_all_in_forecast_avg` gevuld zijn, en of `graph_span` ver genoeg vooruit
+Controleer of de attributen `forecast` en `forecast_market` van
+`sensor.dyntarnl_e_all_in_forecast_avg` en `rows` van `sensor.dyntarnl_e_sell_table` gevuld
+zijn, en of `graph_span` ver genoeg vooruit
 reikt. De voorspelling begint pas na het laatste gepubliceerde uur.
 
 **MAE en gewicht blijven leeg of 50%?**

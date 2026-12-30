@@ -13,9 +13,11 @@ Je kiest je leverancier; de integratie bepaalt zelf het platform en de publieke 
 ## Sensoren
 Prijs-sensoren (all-in & beurs) voor stroom en gas, component-sensoren (belasting/opslag),
 en teruglever-/negatieve-prijs binary sensors om direct op te schakelen (ZeroExport / accu).
-De terugleverprijs (beurs − opslag) staat ook als reeks in de attributen van
-`sensor.dyntarnl_e_export_price_now` (gepubliceerd) en, met voorspellingen aan, als
-`forecast_export` op `sensor.dyntarnl_e_all_in_forecast_avg`.
+De terugleverprijs staat in `sensor.dyntarnl_e_sell_now`, en als reeks (met voorspellingen aan
+ook de voorspelde uren) in `sensor.dyntarnl_e_sell_table`.
+
+> **Let op:** de oude `export_*`-entiteiten en `forecast_export` geven vanaf 1 januari 2027 een
+> verkeerde terugleverprijs. Stap over op `sell_*`; zie [issue #5](https://github.com/mvanrijnen/ha-dyntarNL/issues/5).
 
 ## Klaar voor 2027 (vanaf 1.3)
 Tariefperiodes per ingangsdatum (dynamisch, vast of variabel contract, saldering aan/uit,

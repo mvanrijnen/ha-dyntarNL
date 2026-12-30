@@ -32,6 +32,12 @@ Per periode:
 | **Verkoop** (dynamisch) | Opslag (+) of korting (−) op de beurs; terugleverkosten per kWh; vaste terugleverkosten per jaar (alleen informatief) |
 | **Verkoop** (vast/variabel) | Terugleververgoeding normaal/dal (kaal); terugleverkosten per kWh; vaste terugleverkosten per jaar (alleen informatief) |
 
+**Btw bij verkoop:** DynTarNL telt bij de verkoopprijs geen btw op. Vul bij terugleverkosten of
+korting dus het bedrag in dat er echt per kWh afgaat; betaal je daar als consument btw over, dan
+is dat het bedrag **incl.** btw. Noemt je leverancier één bedrag voor teruglevering (bijvoorbeeld
+een "verkoopvergoeding" van € 0,02165), vul dat dan in bij de terugleverkosten en zet de
+opslag/korting op `0`. Niet allebei, anders telt het dubbel.
+
 Controles in de UI: geen dubbele ingangsdatum, de vroegste periode begint vandaag of eerder
 (geen gat), en verplichte velden moeten ingevuld zijn, tenzij de periode als *voorlopig*
 staat. **Een leeg veld wordt nooit 0**: slots in die periode krijgen dan geen prijs
@@ -191,8 +197,9 @@ DynTarNL gebruikt. De verkoopprijs wordt dus altijd door DynTarNL berekend:
 `sensor.dyntarnl_e_export_price_now`, `_export_cost_now/next`, `_export_loss_today` en
 `binary_sensor.dyntarnl_e_export_loss_now/next` blijven in 1.x exact hetzelfde werken: de
 dynamische *vergoeding* (beurs − opslag, incl. btw), zonder saldering, terugleverkosten of
-contracttype. Gebruik voor nieuwe automatiseringen de verkoop-entiteiten; in 2.0 vervallen de
-oude.
+contracttype. **Vanaf 1 januari 2027 is dat een verkeerde terugleverprijs**, net als het
+attribuut `forecast_export`. Stap over op de verkoop-entiteiten; in 2.0 vervallen de oude. Wat je
+moet vervangen staat in [issue #5](https://github.com/mvanrijnen/ha-dyntarNL/issues/5).
 
 ## Nettarief per tijdslot (vanaf 2029)
 

@@ -28,6 +28,11 @@ saldering aan/uit, terugleverkosten) en publiceert het een **inkoop- én verkoop
 tijdslot in hetzelfde formaat. Elk tijdslot krijgt de regels van zijn eigen periode, ook in
 voorspellingen over de jaargrens. In te stellen via de UI.
 
+> [!WARNING]
+> **Gebruik je de oude `export_*`-entiteiten? Die geven vanaf 1 januari 2027 een verkeerde
+> terugleverprijs.** Stap over op `sell_*` en vul de tariefperiode 2027 in, anders blijven die
+> onbekend. Wat je moet vervangen: [issue #5](https://github.com/mvanrijnen/ha-dyntarNL/issues/5).
+
 > ## Stabiel — klaar voor dagelijks gebruik
 >
 > De integratie draait in productie en de entiteiten liggen vast: vanaf 1.0 verandert er niets
@@ -113,9 +118,14 @@ Volledige uitleg, kolommen en voorbeeld-JSON: **[docs/tarieven.md](docs/tarieven
 
 ### Export-sensoren (teruglevering, alleen stroom = `e`)
 
-Deze tonen de dynamische *vergoeding* (beurs − opslag) en kennen geen saldering,
-terugleverkosten of contracttype. Ze blijven in 1.x ongewijzigd werken; gebruik voor nieuwe
-automatiseringen de verkoop-entiteiten hierboven (in 2.0 vervallen deze).
+> [!WARNING]
+> **Verouderd: verkeerde prijs vanaf 1 januari 2027.** `export_*` en `forecast_export` rekenen
+> met de beurs incl. btw min de *inkoop*opslag. Zonder salderen krijg je de kale beursprijs
+> zonder btw, min wat je leverancier voor teruglevering rekent. Gebruik de verkoop-entiteiten
+> hierboven; zie [issue #5](https://github.com/mvanrijnen/ha-dyntarNL/issues/5).
+
+Ze kennen geen saldering, terugleverkosten of contracttype. Ze blijven in 1.x ongewijzigd
+werken; in 2.0 vervallen ze. (`neg_hours_today` telt negatieve beursuren en blijft kloppen.)
 
 | entity_id | Waarde |
 | --- | --- |
@@ -264,7 +274,7 @@ series:
       in_header: before_now
     data_generator: |
       return entity.attributes.prices;
-  - entity: sensor.dyntarnl_e_export_price_now
+  - entity: sensor.dyntarnl_e_sell_table
     name: teruglevering
     type: line
     curve: stepline
@@ -276,11 +286,22 @@ series:
     show:
       in_header: before_now
     data_generator: |
-      return entity.attributes.prices;
+      // Verkooptabel, gemiddeld per uur; alleen gepubliceerde uren.
+      const a = entity.attributes;
+      if (!a.rows) return [];
+      const p = a.fields.indexOf("price"), s = a.fields.indexOf("src");
+      const n = 60 / a.resolution_min, uit = [];
+      for (let i = 0; i + n <= a.rows.length; i += n) {
+        const uur = a.rows.slice(i, i + n);
+        if (uur.some(r => r[p] === null) || uur.some(r => (r[s] || "").startsWith("f:"))) continue;
+        uit.push([(a.start + i * a.resolution_min * 60) * 1000, uur.reduce((t, r) => t + r[p], 0) / n]);
+      }
+      return uit;
 ```
 
 Het verschil tussen de lijn en de kolommen is precies je opslag + energiebelasting. De paarse
-lijn is wat je voor teruglevering krijgt (beurs − opslag); onder nul kost terugleveren geld.
+lijn is wat een teruggeleverde kWh waard is: t/m 2026 gelijk aan de all-in prijs (saldering),
+vanaf 2027 de verkoopprijs uit je tariefperiode. Onder nul kost terugleveren geld.
 
 **Alleen de beurs?** Laat de eerste serie weg en zet de drempels lager — beursprijzen liggen
 een stuk dichter bij nul en duiken er regelmatig onder:
@@ -309,7 +330,7 @@ Plak dit in de automatisering-editor (⋮ → *Bewerken in YAML*):
 alias: ZeroExport aan/uit op teruglevering
 triggers:
   - trigger: state
-    entity_id: binary_sensor.dyntarnl_e_export_loss_now
+    entity_id: binary_sensor.dyntarnl_e_sell_negative_now
     to: ["on", "off"]
 actions:
   - action: "switch.turn_{{ trigger.to_state.state }}"
@@ -326,9 +347,10 @@ Je kiest alleen je **merk**; de integratie regelt de rest zelf:
    automatisch gekozen — jij hoeft geen URL of API-type te weten.
 
 2. **Volledige uitsplitsing, automatisch.** Alle leveranciers in de lijst leveren de complete
-   breakdown (beursprijs + opslag + energiebelasting) via hun API. De component-sensoren en de
-   teruglever-drempel `beursprijs < opslag` worden dus **automatisch met de echte
-   leverancier-opslag** gevuld — je hoeft niets in te vullen.
+   breakdown (beursprijs + opslag + energiebelasting) via hun API. De inkoopprijs en de
+   component-sensoren worden dus **automatisch** gevuld. Alleen wat je leverancier voor
+   *teruglevering* rekent, staat niet in die API's: vul dat vanaf 2027 zelf in bij de
+   [tariefperiodes](docs/tarieven.md).
 
 3. **Alleen bij CUSTOM vul je zelf gegevens in.** Leveranciers die geen bruikbare opslag/all-in
    doorgeven (alleen een marktprijs, of een dynamische opslag) staan bewust niet in de lijst;
@@ -477,8 +499,9 @@ keer zo smal):
 
 - `forecast`: de all-in prijs;
 - `forecast_market`: de beursprijs incl. btw, net als de reeks van `..._market_now`;
-- `forecast_export`: de terugleverprijs (beurs − opslag incl. btw), net als de reeks van
-  `..._export_price_now`.
+- `forecast_export`: de oude terugleverprijs (beurs − opslag incl. btw). **Klopt niet meer vanaf
+  2027**; de voorspelde terugleverprijs staat in `sensor.dyntarnl_e_sell_table` (`src` begint
+  met `f:`), zoals in het voorbeeld hieronder.
 
 Je kunt ze dus naast de bestaande voorbeeldkaart zetten. Gepubliceerde uren blijven
 kolommen. De voorspelling wordt een **gestippelde stepline met een lichte vulling**, in
@@ -543,7 +566,7 @@ Neem de [voorbeeldkaart](#voorbeeld-kaart-all-in-én-beurs-in-één-grafiek) en 
       in_header: false
     data_generator: |
       return entity.attributes.forecast_market || [];
-  - entity: sensor.dyntarnl_e_all_in_forecast_avg
+  - entity: sensor.dyntarnl_e_sell_table
     name: teruglevering (voorspeld)
     type: line
     curve: stepline
@@ -556,7 +579,17 @@ Neem de [voorbeeldkaart](#voorbeeld-kaart-all-in-én-beurs-in-één-grafiek) en 
     show:
       in_header: false
     data_generator: |
-      return entity.attributes.forecast_export || [];
+      // Verkooptabel, gemiddeld per uur; alleen voorspelde uren.
+      const a = entity.attributes;
+      if (!a.rows) return [];
+      const p = a.fields.indexOf("price"), s = a.fields.indexOf("src");
+      const n = 60 / a.resolution_min, uit = [];
+      for (let i = 0; i + n <= a.rows.length; i += n) {
+        const uur = a.rows.slice(i, i + n);
+        if (uur.some(r => r[p] === null) || !uur.every(r => (r[s] || "").startsWith("f:"))) continue;
+        uit.push([(a.start + i * a.resolution_min * 60) * 1000, uur.reduce((t, r) => t + r[p], 0) / n]);
+      }
+      return uit;
 ```
 
 Wil je ook de onzekerheid zien? `error_band` geeft per voorspeld uur
@@ -621,14 +654,16 @@ content: |
   {%- set nu = now().timestamp() -%}
   {%- set a_now = 'sensor.dyntarnl_e_all_in_now' -%}
   {%- set m_now = 'sensor.dyntarnl_e_market_now' -%}
-  {%- set x_now = 'sensor.dyntarnl_e_export_price_now' -%}
+  {%- set v_ent = 'sensor.dyntarnl_e_sell_table' -%}
   {%- set fc_ent = 'sensor.dyntarnl_e_all_in_forecast_avg' -%}
   {%- set allin = (state_attr(a_now, 'today') or []) + (state_attr(a_now, 'tomorrow') or []) -%}
   {%- set beurs = (state_attr(m_now, 'today') or []) + (state_attr(m_now, 'tomorrow') or []) -%}
-  {%- set terug = (state_attr(x_now, 'today') or []) + (state_attr(x_now, 'tomorrow') or []) -%}
+  {%- set terug = state_attr(v_ent, 'rows') or [] -%}
+  {%- set t0 = state_attr(v_ent, 'start') or 0 -%}
+  {%- set stap = (state_attr(v_ent, 'resolution_min') or 60) * 60 -%}
   {%- set fc = state_attr(fc_ent, 'forecast') or [] -%}
   {%- set fm = state_attr(fc_ent, 'forecast_market') or [] -%}
-  {%- set fx = state_attr(fc_ent, 'forecast_export') or [] -%}
+  {%- set fduur = (fc[1][0] - fc[0][0]) / 1000 if fc | length > 1 else 3600 -%}
   {%- set eb = state_attr(fc_ent, 'error_band') or [] -%}
   {%- set ns = namespace(rows=[], marge={}) -%}
   {%- for e in eb -%}
@@ -637,13 +672,19 @@ content: |
   {%- for p in allin -%}
     {%- set t = as_timestamp(p.start) -%}
     {%- set b = beurs[loop.index0].price if beurs | length > loop.index0 else none -%}
-    {%- set x = terug[loop.index0].price if terug | length > loop.index0 else none -%}
+    {%- set i = ((t - t0) / stap) | int -%}
+    {%- set n = [((as_timestamp(p.end) - t) / stap) | round | int, 1] | max -%}
+    {%- set xs = terug[i:i + n] | map(attribute=0) | reject('none') | list if i >= 0 else [] -%}
+    {%- set x = xs | average if xs | length == n else none -%}
     {%- set ns.rows = ns.rows + [{'t': t, 'd': t | timestamp_custom('%Y-%m-%d'), 'a': p.price, 'b': b, 'x': x, 'f': false, 'm': none}] -%}
   {%- endfor -%}
   {%- for p in fc -%}
     {%- set t = p[0] / 1000 -%}
     {%- set b = fm[loop.index0][1] if fm | length > loop.index0 else none -%}
-    {%- set x = fx[loop.index0][1] if fx | length > loop.index0 else none -%}
+    {%- set i = ((t - t0) / stap) | int -%}
+    {%- set n = [(fduur / stap) | round | int, 1] | max -%}
+    {%- set xs = terug[i:i + n] | map(attribute=0) | reject('none') | list if i >= 0 else [] -%}
+    {%- set x = xs | average if xs | length == n else none -%}
     {%- set ns.rows = ns.rows + [{'t': t, 'd': t | timestamp_custom('%Y-%m-%d'), 'a': p[1], 'b': b, 'x': x, 'f': true, 'm': ns.marge.get(p[0] | string)}] -%}
   {%- endfor -%}
   {%- macro eur(x) -%}{{ '%.3f' | format(x) | replace('.', ',') }}{%- endmacro -%}
@@ -669,7 +710,8 @@ content: |
 ```
 
 🟢 is onder € 0,25, 🟡 tot € 0,40 en 🔴 daarboven: dezelfde drempels als de grafiek. *Terug* is
-de terugleverprijs (beurs − opslag); negatief betekent dat terugleveren geld kost. Wil je een
+de verkoopprijs uit `sell_table` (t/m 2026 gelijk aan all-in door saldering); negatief betekent
+dat terugleveren geld kost. Wil je een
 kortere of langere uurtabel, pas dan `uren` op de eerste regel aan.
 
 ### Service `dyntarnl.get_prices`
@@ -700,7 +742,8 @@ Elk record heeft de velden:
   gecorreleerd: als het weerbericht ernaast zit, zitten ze er vaak allemaal naast. Het
   ensemble middelt modelverschillen uit, geen weersonzekerheid. De gemeten fout per aantal
   bronnen laat zien hoeveel het in de praktijk scheelt.
-- Een voorspelling over 1 januari heen rekent nog met de energiebelasting van het oude jaar.
+- Een voorspelling over 1 januari heen rekent met de tariefperiode van elk uur (vanaf 1.3); vul
+  de nieuwe periode dus op tijd in.
 - Een voorspelling blijft een voorspelling. Gebruik hem om te plannen, niet om af te rekenen.
 - Energy Price Forecast EU heeft geen gedocumenteerde publieke API-spec. DynTarNL gebruikt
   het endpoint van hun eigen HA-integratie en controleert het antwoordformaat. Verandert dat,
@@ -737,8 +780,9 @@ Of handmatig: kopieer `custom_components/dyntarnl/` naar je Home Assistant
 *Configureren → Tariefperiodes*: per ingangsdatum contracttype (dynamisch, vast, variabel),
 saldering, energiebelasting, btw, en per periode een sectie **Inkoop** en **Verkoop**. Bij het
 bijwerken naar 1.3 maakt DynTarNL je huidige periode aan plus een **voorlopige periode vanaf
-1-1-2027** (saldering uit, energiebelasting 2027 uit het Belastingplan). Vul daar de
-terugleverkosten van je leverancier in en zet "voorlopig" uit zodra alles definitief is; tot
+1-1-2027** (saldering uit, energiebelasting 2027 uit het Belastingplan). Vul daar de opslag of
+korting op teruglevering en de terugleverkosten van je leverancier in (`0` als je die niet hebt;
+leeg = geen verkoopprijs) en zet "voorlopig" uit zodra alles definitief is; tot
 die tijd krijg je 14 dagen vooraf een melding onder *Reparaties*. Zie
 [docs/tarieven.md](docs/tarieven.md).
 
